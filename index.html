@@ -32,12 +32,14 @@ button:disabled{opacity:.45}
 <label>Jumlah part<input type="number" id="n" value="10" min="1" max="100"></label>
 <label>Ukuran<select id="fmt"><option value="asli">Sama dengan asli</option><option value="tegak">9:16 (TikTok/Reels)</option></select></label>
 </div>
+<p id="saran"></p>
+<label>Watermark kamu<input id="wm" placeholder="@namaakun"></label>
 <label>Judul di atas<input id="judul" placeholder="Boleh dikosongkan"></label>
 <div class="row">
 <label>Stiker (emoji)<input id="stiker" placeholder="🔥"></label>
 <label>Warna hiasan<input type="color" id="warna" value="#e5386d"></label>
 </div>
-<label><input type="checkbox" id="label">Tulisan “Part 1, 2, 3…”</label>
+<label><input type="checkbox" id="label" checked>Tulisan “Part 1, 2, 3…”</label>
 <label><input type="checkbox" id="bar">Garis progres</label>
 <label><input type="checkbox" id="bingkai">Bingkai</label>
 
@@ -56,7 +58,7 @@ const say=t=>$('status').textContent=t;
 $('file').onchange=e=>{
   file=e.target.files[0];if(!file)return;
   subs=[];v.src=URL.createObjectURL(file);
-  v.onloadeddata=()=>{v.currentTime=Math.min(1,v.duration/2);$('go').disabled=false;say('Siap. Durasi '+Math.round(v.duration)+' detik, resolusi '+v.videoWidth+'×'+v.videoHeight+'.')};
+  v.onloadeddata=()=>{v.currentTime=Math.min(1,v.duration/2);const sn=Math.min(100,Math.max(1,Math.floor(v.duration/65)));$('n').value=sn;$('saran').textContent='Saran: '+sn+' part, sekitar '+Math.round(v.duration/sn)+' detik per part.';$('go').disabled=false;say('Siap. Durasi '+Math.round(v.duration)+' detik, resolusi '+v.videoWidth+'×'+v.videoHeight+'.')};
   v.onerror=()=>say('Video ini tidak bisa dibuka browser. Coba file MP4.');
 };
 v.onseeked=()=>{if(!busy)draw(1,0)};
@@ -91,6 +93,8 @@ function draw(part,prog,src=v,t=v.currentTime){
   x.font=s*2+'px system-ui';x.textAlign='right';x.fillStyle='#fff';x.fillText($('stiker').value,W-s,s*2.5);
   const sub=subs.find(a=>t>=a.a&&t<a.b);
   if(sub)teks(sub.t,H*.78,s*.9);
+  if($('wm').value){x.globalAlpha=.65;teks($('wm').value,H*.9,s*.8);x.globalAlpha=1}
+  if($('label').checked&&part<+$('n').value&&prog>0&&(1-prog)*v.duration/+$('n').value<=3)teks('Lanjut di Part '+(part+1)+'…',H*.68,s);
   x.fillStyle=x.strokeStyle=$('warna').value;
   if($('bingkai').checked){x.lineWidth=s*.6;x.strokeRect(s*.3,s*.3,W-s*.6,H-s*.6)}
   if($('bar').checked)x.fillRect(0,H-s*.35,W*prog,s*.35);
@@ -122,7 +126,7 @@ async function cepat(i,a,b){
   MB=MB||await import('https://cdn.jsdelivr.net/npm/mediabunny@1.46.0/+esm');
   const input=new MB.Input({formats:MB.ALL_FORMATS,source:new MB.BlobSource(file)});
   const output=new MB.Output({format:new MB.Mp4OutputFormat(),target:new MB.BufferTarget()});
-  const polos=$('fmt').value==='asli'&&!$('judul').value&&!$('stiker').value&&!subs.length&&!['label','bar','bingkai'].some(k=>$(k).checked);
+  const polos=$('fmt').value==='asli'&&!$('judul').value&&!$('stiker').value&&!$('wm').value&&!subs.length&&!['label','bar','bingkai'].some(k=>$(k).checked);
   const opt={input,output,trim:{start:a,end:b}};
   if(!polos){
     size();
@@ -181,6 +185,7 @@ $('go').onclick=async()=>{
       l.download='part-'+i+(blob.type.includes('mp4')?'.mp4':'.webm');
       l.textContent='Unduh part '+i+' ('+(blob.size/1048576).toFixed(1)+' MB)';
       $('hasil').append(l);
+      l.click();
     }
     say('Selesai.'+note);
   }catch(e){console.error(e);say('Proses terhenti. Tekan “Potong video” lagi dan jangan pindah aplikasi.')}

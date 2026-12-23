@@ -29,12 +29,16 @@ button:disabled{opacity:.45}
 <label style="padding:18px;text-align:center;border:3px dashed var(--cut);border-radius:8px;cursor:pointer">🎞️ Pilih video dari galeri<input type="file" id="file" accept="video/*" style="position:absolute;opacity:0;width:1px"></label>
 <canvas id="cv" width="640" height="360"></canvas>
 <div class="row">
-<label>Jumlah part<input type="number" id="n" value="10" min="1" max="100"></label>
+<label>Jumlah part<input type="number" id="n" value="10" min="1" max="500"></label>
 <label>Ukuran<select id="fmt"><option value="asli">Sama dengan asli</option><option value="tegak">9:16 (TikTok/Reels)</option></select></label>
 </div>
 <p id="saran"></p>
+<label>Durasi per part<select id="dur"><option value="">Saran otomatis</option><option value="10">10 detik</option><option value="15">15 detik</option><option value="20">20 detik</option><option value="25">25 detik</option></select></label>
 <label>Watermark kamu<input id="wm" placeholder="@namaakun"></label>
 <label>Judul di atas<input id="judul" placeholder="Boleh dikosongkan"></label>
+<label>Contoh judul<select id="ide"><option value="">Pilih contoh…</option><option>Tunggu sampai akhir!</option><option>Kok bisa jadi begini?</option><option>Jangan kedip di bagian ini</option><option>Apa yang terjadi selanjutnya?</option><option>Ternyata ini penyebabnya…</option></select></label>
+<label><input type="checkbox" id="tutup">Tutup judul asli di bagian atas</label>
+<label>Tinggi penutup<input type="range" id="tinggi" min="8" max="35" value="18"></label>
 <div class="row">
 <label>Stiker (emoji)<input id="stiker" placeholder="🔥"></label>
 <label>Warna hiasan<input type="color" id="warna" value="#e5386d"></label>
@@ -54,6 +58,13 @@ button:disabled{opacity:.45}
 <script>
 const $=id=>document.getElementById(id),v=$('v'),cv=$('cv'),x=cv.getContext('2d');
 let file,subs=[],dest,ac,busy=false,urls=[];
+function isiPart(){
+  if(!v.duration)return;
+  const d=+$('dur').value,n=Math.min(500,Math.max(1,d?Math.round(v.duration/d):Math.floor(v.duration/65)));
+  $('n').value=n;$('saran').textContent=n+' part, sekitar '+Math.round(v.duration/n)+' detik per part.';
+}
+$('dur').onchange=isiPart;
+$('ide').onchange=()=>{$('judul').value=$('ide').value;if(!busy)draw(1,0)};
 const say=t=>{$('status').textContent=$('popt').textContent=t};
 let jeda=false,perekam=null,kunci;
 const tunggu=async()=>{while(jeda)await new Promise(r=>setTimeout(r,300))};
@@ -68,7 +79,7 @@ document.addEventListener('visibilitychange',()=>{if(!busy)return;if(document.hi
 $('file').onchange=e=>{
   file=e.target.files[0];if(!file)return;
   subs=[];v.src=URL.createObjectURL(file);
-  v.onloadeddata=()=>{v.currentTime=Math.min(1,v.duration/2);const sn=Math.min(100,Math.max(1,Math.floor(v.duration/65)));$('n').value=sn;$('saran').textContent='Saran: '+sn+' part, sekitar '+Math.round(v.duration/sn)+' detik per part.';$('go').disabled=false;say('Siap. Durasi '+Math.round(v.duration)+' detik, resolusi '+v.videoWidth+'×'+v.videoHeight+'.')};
+  v.onloadeddata=()=>{v.currentTime=Math.min(1,v.duration/2);isiPart();$('go').disabled=false;say('Siap. Durasi '+Math.round(v.duration)+' detik, resolusi '+v.videoWidth+'×'+v.videoHeight+'.')};
   v.onerror=()=>say('Video ini tidak bisa dibuka browser. Coba file MP4.');
 };
 v.onseeked=()=>{if(!busy)draw(1,0)};
@@ -98,6 +109,7 @@ function draw(part,prog,src=v,t=v.currentTime){
     k.drawImage(src,(36-vw*b)/2,(64-vh*b)/2,vw*b,vh*b);x.drawImage(kecil,0,0,W,H);x.fillStyle='rgba(0,0,0,.4)';x.fillRect(0,0,W,H);
   }
   const r=Math.min(W/vw,H/vh);x.drawImage(src,(W-vw*r)/2,(H-vh*r)/2,vw*r,vh*r);
+  if($('tutup').checked){x.fillStyle='#000';x.fillRect(0,0,W,H*$('tinggi').value/100)}
   if($('judul').value)teks($('judul').value,s*2,s);
   if($('label').checked)teks('Part '+part,$('judul').value?s*4.6:s*2,s*1.2);
   x.font=s*2+'px system-ui';x.textAlign='right';x.fillStyle='#fff';x.fillText($('stiker').value,W-s,s*2.5);
@@ -136,7 +148,7 @@ async function cepat(i,a,b){
   MB=MB||await import('https://cdn.jsdelivr.net/npm/mediabunny@1.46.0/+esm');
   const input=new MB.Input({formats:MB.ALL_FORMATS,source:new MB.BlobSource(file)});
   const output=new MB.Output({format:new MB.Mp4OutputFormat(),target:new MB.BufferTarget()});
-  const polos=$('fmt').value==='asli'&&!$('judul').value&&!$('stiker').value&&!$('wm').value&&!subs.length&&!['label','bar','bingkai'].some(k=>$(k).checked);
+  const polos=$('fmt').value==='asli'&&!$('judul').value&&!$('stiker').value&&!$('wm').value&&!subs.length&&!['label','bar','bingkai','tutup'].some(k=>$(k).checked);
   const opt={input,output,trim:{start:a,end:b}};
   if(!polos){
     size();
@@ -172,7 +184,7 @@ function rekam(i,a,b,type){
 
 $('go').onclick=async()=>{
   const n=Math.floor(+$('n').value),d=v.duration;
-  if(!(n>=1&&n<=100))return say('Isi jumlah part antara 1 sampai 100.');
+  if(!(n>=1&&n<=500))return say('Isi jumlah part antara 1 sampai 500.');
   if(!window.MediaRecorder||!cv.captureStream)return say('Browser ini belum mendukung. Pakai Chrome terbaru.');
   const type=['video/mp4;codecs=avc1.640033,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
   busy=true;$('pop').hidden=false;setJeda(false);jaga();$('go').disabled=true;$('file').disabled=true;

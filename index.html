@@ -75,19 +75,19 @@ function teks(t,y,s){
   lines.push(l);
   lines.forEach((s2,i)=>{const yy=y+i*s*1.2;x.lineWidth=s/5;x.strokeStyle='#000';x.strokeText(s2,W/2,yy,W*.95);x.fillStyle='#fff';x.fillText(s2,W/2,yy,W*.95)});
 }
-function draw(part,prog){
+function draw(part,prog,src=v,t=v.currentTime){
   if(!v.videoWidth)return;size();
   const W=cv.width,H=cv.height,s=Math.min(W,H)*.06,vw=v.videoWidth,vh=v.videoHeight;
   x.fillStyle='#000';x.fillRect(0,0,W,H);
   if($('fmt').value==='tegak'){
     const b=Math.max(W/vw,H/vh);x.filter='blur(30px) brightness(.6)';
-    x.drawImage(v,(W-vw*b)/2,(H-vh*b)/2,vw*b,vh*b);x.filter='none';
+    x.drawImage(src,(W-vw*b)/2,(H-vh*b)/2,vw*b,vh*b);x.filter='none';
   }
-  const r=Math.min(W/vw,H/vh);x.drawImage(v,(W-vw*r)/2,(H-vh*r)/2,vw*r,vh*r);
+  const r=Math.min(W/vw,H/vh);x.drawImage(src,(W-vw*r)/2,(H-vh*r)/2,vw*r,vh*r);
   if($('judul').value)teks($('judul').value,s*2,s);
   if($('label').checked)teks('Part '+part,$('judul').value?s*4.6:s*2,s*1.2);
   x.font=s*2+'px system-ui';x.textAlign='right';x.fillStyle='#fff';x.fillText($('stiker').value,W-s,s*2.5);
-  const sub=subs.find(a=>v.currentTime>=a.a&&v.currentTime<a.b);
+  const sub=subs.find(a=>t>=a.a&&t<a.b);
   if(sub)teks(sub.t,H*.78,s*.9);
   x.fillStyle=x.strokeStyle=$('warna').value;
   if($('bingkai').checked){x.lineWidth=s*.6;x.strokeRect(s*.3,s*.3,W-s*.6,H-s*.6)}
@@ -113,6 +113,27 @@ async function terjemah(){
     }catch{gagal++}
   }
   return {list,gagal};
+}
+
+let MB;
+async function cepat(i,a,b){
+  MB=MB||await import('https://cdn.jsdelivr.net/npm/mediabunny@1.46.0/+esm');
+  const input=new MB.Input({formats:MB.ALL_FORMATS,source:new MB.BlobSource(file)});
+  const output=new MB.Output({format:new MB.Mp4OutputFormat(),target:new MB.BufferTarget()});
+  const polos=$('fmt').value==='asli'&&!$('judul').value&&!$('stiker').value&&!subs.length&&!['label','bar','bingkai'].some(k=>$(k).checked);
+  const opt={input,output,trim:{start:a,end:b}};
+  if(!polos){
+    size();
+    const f=document.createElement('canvas');f.width=v.videoWidth;f.height=v.videoHeight;
+    const g=f.getContext('2d');
+    opt.video={bitrate:MB.QUALITY_HIGH,processedWidth:cv.width,processedHeight:cv.height,
+      process:s=>{g.drawImage(f,0,0);s.draw(g,0,0,f.width,f.height);draw(i,Math.max(0,Math.min(1,s.timestamp/(b-a))),f,a+s.timestamp);return cv}};
+  }
+  const c=await MB.Conversion.init(opt);
+  if(!c.isValid||c.discardedTracks.length)throw new Error('format tidak didukung');
+  c.onProgress=p=>say('Memproses part '+i+': '+Math.round(p*100)+'%');
+  await c.execute();
+  return new Blob([output.target.buffer],{type:'video/mp4'});
 }
 
 const seek=t=>new Promise(r=>{v.addEventListener('seeked',r,{once:true});v.currentTime=t});
@@ -151,9 +172,11 @@ $('go').onclick=async()=>{
     await ac.resume();
     for(let i=1;i<=n;i++){
       say('Memproses part '+i+' dari '+n+'…');
-      const blob=await rekam(i,d*(i-1)/n,d*i/n,type);
+      let blob;
+      try{blob=await cepat(i,d*(i-1)/n,d*i/n)}
+      catch(e){console.error(e);say('Mode cepat tidak bisa, memakai mode biasa untuk part '+i+'…');blob=await rekam(i,d*(i-1)/n,d*i/n,type)}
       const l=document.createElement('a');l.href=URL.createObjectURL(blob);urls.push(l.href);
-      l.download='part-'+i+(type.includes('mp4')?'.mp4':'.webm');
+      l.download='part-'+i+(blob.type.includes('mp4')?'.mp4':'.webm');
       l.textContent='Unduh part '+i+' ('+(blob.size/1048576).toFixed(1)+' MB)';
       $('hasil').append(l);
     }

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Potong Video per Part</title>
+<style>
+:root{--bg:#eef1f8;--card:#fff;--ink:#17213d;--line:#c5cde0;--cut:#e5386d;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#121a30;--card:#1b2542;--ink:#eef1f8;--line:#3a4770;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:620px;margin:auto;padding:16px}
+h1{font-size:2rem;line-height:1.1;margin:8px 0 16px;border-bottom:4px dashed var(--cut);padding-bottom:12px}
+label{display:block;margin:10px 0;font-weight:600}
+input,select{width:100%;padding:9px;margin-top:4px;font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+input[type=checkbox]{width:auto;margin-right:8px}
+input[type=color]{height:44px;padding:3px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+canvas{display:block;max-width:100%;max-height:60vh;margin:12px auto;background:#000}
+button{width:100%;padding:14px;margin-top:8px;border:0;border-radius:6px;background:var(--cut);color:#fff;font:700 1rem system-ui;cursor:pointer}
+button:disabled{opacity:.45}
+#hasil a{display:block;padding:12px;margin-top:8px;background:var(--card);border-left:6px solid var(--cut);color:var(--ink)}
+#status{font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<h1>Potong video jadi beberapa part</h1>
+<label style="padding:18px;text-align:center;border:3px dashed var(--cut);border-radius:8px;cursor:pointer">🎞️ Pilih video dari galeri<input type="file" id="file" accept="video/*" style="position:absolute;opacity:0;width:1px"></label>
+<canvas id="cv" width="640" height="360"></canvas>
+<div class="row">
+<label>Jumlah part<input type="number" id="n" value="10" min="1" max="100"></label>
+<label>Ukuran<select id="fmt"><option value="asli">Sama dengan asli</option><option value="tegak">9:16 (TikTok/Reels)</option></select></label>
+</div>
+<label>Judul di atas<input id="judul" placeholder="Boleh dikosongkan"></label>
+<div class="row">
+<label>Stiker (emoji)<input id="stiker" placeholder="🔥"></label>
+<label>Warna hiasan<input type="color" id="warna" value="#e5386d"></label>
+</div>
+<label><input type="checkbox" id="label" checked>Tulisan “Part 1, 2, 3…”</label>
+<label><input type="checkbox" id="bar" checked>Garis progres</label>
+<label><input type="checkbox" id="bingkai">Bingkai</label>
+
+<label>Terjemahan otomatis: bahasa di video
+<select id="lang"><option value="">Tidak perlu</option><option value="english">Inggris</option><option value="japanese">Jepang</option><option value="korean">Korea</option><option value="chinese">Mandarin</option><option value="arabic">Arab</option><option value="hindi">Hindi</option><option value="thai">Thai</option><option value="spanish">Spanyol</option></select></label>
+<button id="go" disabled>Potong video</button>
+<p id="status">Pilih video dulu. Saat diproses, biarkan halaman ini tetap terbuka di layar.</p>
+<div id="hasil"></div>
+</main>
+<video id="v" playsinline preload="auto" style="display:none"></video>
+<script>
+const $=id=>document.getElementById(id),v=$('v'),cv=$('cv'),x=cv.getContext('2d');
+let file,subs=[],dest,ac,busy=false,urls=[];
+const say=t=>$('status').textContent=t;
+
+$('file').onchange=e=>{
+  file=e.target.files[0];if(!file)return;
+  subs=[];v.src=URL.createObjectURL(file);
+  v.onloadeddata=()=>{v.currentTime=Math.min(1,v.duration/2);$('go').disabled=false;say('Siap. Durasi '+Math.round(v.duration)+' detik, resolusi '+v.videoWidth+'×'+v.videoHeight+'.')};
+  v.onerror=()=>say('Video ini tidak bisa dibuka browser. Coba file MP4.');
+};
+v.onseeked=()=>{if(!busy)draw(1,0)};
+document.querySelectorAll('input:not(#file),select').forEach(el=>el.addEventListener('input',()=>{if(file&&!busy)draw(1,0)}));
+
+function size(){
+  let w=v.videoWidth,h=v.videoHeight;
+  if($('fmt').value==='tegak'){w=Math.max(1080,Math.min(w,h));h=Math.round(w*16/9)}
+  w-=w%2;h-=h%2;
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+}
+function teks(t,y,s){
+  const W=cv.width;x.font='800 '+s+'px system-ui';x.textAlign='center';x.lineJoin='round';
+  const lines=[];let l='';
+  for(const k of t.split(' ')){const c=l?l+' '+k:k;if(x.measureText(c).width>W*.9&&l){lines.push(l);l=k}else l=c}
+  lines.push(l);
+  lines.forEach((s2,i)=>{const yy=y+i*s*1.2;x.lineWidth=s/5;x.strokeStyle='#000';x.strokeText(s2,W/2,yy,W*.95);x.fillStyle='#fff';x.fillText(s2,W/2,yy,W*.95)});
+}
+function draw(part,prog){
+  if(!v.videoWidth)return;size();
+  const W=cv.width,H=cv.height,s=Math.min(W,H)*.06,vw=v.videoWidth,vh=v.videoHeight;
+  x.fillStyle='#000';x.fillRect(0,0,W,H);
+  if($('fmt').value==='tegak'){
+    const b=Math.max(W/vw,H/vh);x.filter='blur(30px) brightness(.6)';
+    x.drawImage(v,(W-vw*b)/2,(H-vh*b)/2,vw*b,vh*b);x.filter='none';
+  }
+  const r=Math.min(W/vw,H/vh);x.drawImage(v,(W-vw*r)/2,(H-vh*r)/2,vw*r,vh*r);
+  if($('judul').value)teks($('judul').value,s*2,s);
+  if($('label').checked)teks('Part '+part,$('judul').value?s*4.6:s*2,s*1.2);
+  x.font=s*2+'px system-ui';x.textAlign='right';x.fillStyle='#fff';x.fillText($('stiker').value,W-s,s*2.5);
+  const sub=subs.find(a=>v.currentTime>=a.a&&v.currentTime<a.b);
+  if(sub)teks(sub.t,H*.78,s*.9);
+  x.fillStyle=x.strokeStyle=$('warna').value;
+  if($('bingkai').checked){x.lineWidth=s*.6;x.strokeRect(s*.3,s*.3,W-s*.6,H-s*.6)}
+  if($('bar').checked)x.fillRect(0,H-s*.35,W*prog,s*.35);
+}
+
+async function terjemah(){
+  say('Menyiapkan terjemahan (unduhan pertama cukup besar)…');
+  const {pipeline}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2');
+  const asr=await pipeline('automatic-speech-recognition','Xenova/whisper-base');
+  const a=new AudioContext({sampleRate:16000});
+  const buf=await a.decodeAudioData(await file.arrayBuffer());a.close();
+  say('Mendengarkan suara video…');
+  const out=await asr(buf.getChannelData(0),{language:$('lang').value,task:'translate',return_timestamps:true,chunk_length_s:30,stride_length_s:5});
+  const list=out.chunks.map(c=>({a:c.timestamp[0],b:c.timestamp[1]??c.timestamp[0]+4,t:c.text.trim()})).filter(c=>c.t);
+  let gagal=0;
+  for(let i=0;i<list.length;i++){
+    say('Menerjemahkan ke Indonesia '+(i+1)+'/'+list.length);
+    try{
+      const j=await(await fetch('https://api.mymemory.translated.net/get?langpair=en|id&q='+encodeURIComponent(list[i].t.slice(0,450)))).json();
+      if(j.responseStatus!=200)throw 0;
+      list[i].t=j.responseData.translatedText;
+    }catch{gagal++}
+  }
+  return {list,gagal};
+}
+
+const seek=t=>new Promise(r=>{v.addEventListener('seeked',r,{once:true});v.currentTime=t});
+function rekam(i,a,b,type){
+  return new Promise(async(ok,no)=>{
+    await seek(a);draw(i,0);
+    const stream=cv.captureStream(30);
+    dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+    const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:Math.min(40e6,Math.max(8e6,cv.width*cv.height*30*.2)),audioBitsPerSecond:192000});
+    const data=[];rec.ondataavailable=e=>data.push(e.data);
+    rec.onstop=()=>ok(new Blob(data,{type}));
+    rec.start(1000);
+    try{await v.play()}catch(e){rec.stop();return no(e)}
+    (function loop(){
+      draw(i,Math.min(1,(v.currentTime-a)/(b-a)));
+      if(v.currentTime>=b||v.ended){v.pause();rec.stop()}else requestAnimationFrame(loop);
+    })();
+  });
+}
+
+$('go').onclick=async()=>{
+  const n=Math.floor(+$('n').value),d=v.duration;
+  if(!(n>=1&&n<=100))return say('Isi jumlah part antara 1 sampai 100.');
+  if(!window.MediaRecorder||!cv.captureStream)return say('Browser ini belum mendukung. Pakai Chrome terbaru.');
+  const type=['video/mp4;codecs=avc1.640033,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  busy=true;$('go').disabled=true;$('file').disabled=true;
+  urls.forEach(URL.revokeObjectURL);urls=[];$('hasil').innerHTML='';
+  try{
+    if(!ac){ac=new AudioContext();dest=ac.createMediaStreamDestination();ac.createMediaElementSource(v).connect(dest)}
+    await ac.resume();
+    let note='';subs=[];
+    if($('lang').value){
+      try{const h=await terjemah();subs=h.list;if(h.gagal)note=' '+h.gagal+' kalimat tetap berbahasa Inggris (batas layanan terjemahan).'}
+      catch(e){console.error(e);note=' Terjemahan gagal, jadi video dibuat tanpa teks terjemahan. Cek internet lalu coba lagi.'}
+    }
+    await ac.resume();
+    for(let i=1;i<=n;i++){
+      say('Memproses part '+i+' dari '+n+'…');
+      const blob=await rekam(i,d*(i-1)/n,d*i/n,type);
+      const l=document.createElement('a');l.href=URL.createObjectURL(blob);urls.push(l.href);
+      l.download='part-'+i+(type.includes('mp4')?'.mp4':'.webm');
+      l.textContent='Unduh part '+i+' ('+(blob.size/1048576).toFixed(1)+' MB)';
+      $('hasil').append(l);
+    }
+    say('Selesai.'+note);
+  }catch(e){console.error(e);say('Proses terhenti. Tekan “Potong video” lagi dan jangan pindah aplikasi.')}
+  busy=false;$('go').disabled=false;$('file').disabled=false;
+};
+</script>
+</body>
+</html>

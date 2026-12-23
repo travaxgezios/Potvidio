@@ -33,6 +33,7 @@ button:disabled{opacity:.45}
 <label>Ukuran<select id="fmt"><option value="asli">Sama dengan asli</option><option value="tegak">9:16 (TikTok/Reels)</option></select></label>
 </div>
 <p id="saran"></p>
+<label>Kecepatan<select id="q"><option value="720">Lebih cepat (720p)</option><option value="480">Paling cepat (480p)</option><option value="0">Kualitas asli (paling lambat)</option></select></label>
 <label>Durasi per part<select id="dur"><option value="">Saran otomatis</option><option value="10">10 detik</option><option value="15">15 detik</option><option value="20">20 detik</option><option value="25">25 detik</option></select></label>
 <label>Watermark kamu<input id="wm" placeholder="@namaakun"></label>
 <label>Judul di atas<input id="judul" placeholder="Boleh dikosongkan"></label>
@@ -51,8 +52,9 @@ button:disabled{opacity:.45}
 <select id="lang"><option value="">Tidak perlu</option><option value="english">Inggris</option><option value="japanese">Jepang</option><option value="korean">Korea</option><option value="chinese">Mandarin</option><option value="arabic">Arab</option><option value="hindi">Hindi</option><option value="thai">Thai</option><option value="spanish">Spanyol</option></select></label>
 <button id="go" disabled>Potong video</button>
 <p id="status">Pilih video dulu. Saat diproses, biarkan halaman ini tetap terbuka di layar.</p>
+<button type="button" class="ulang">Hapus video dan mulai ulang</button>
 <div id="hasil"></div>
-<div id="pop" hidden style="position:fixed;left:12px;right:12px;bottom:12px;padding:12px;background:var(--card);border:2px solid var(--cut);border-radius:8px"><b id="popt"></b><button id="jeda">Jeda</button></div>
+<div id="pop" hidden style="position:fixed;left:12px;right:12px;bottom:12px;padding:12px;background:var(--card);border:2px solid var(--cut);border-radius:8px"><b id="popt"></b><button id="jeda">Jeda</button><button type="button" class="ulang">Batalkan (macet)</button></div>
 </main>
 <video id="v" playsinline preload="auto" style="display:none"></video>
 <script>
@@ -65,6 +67,9 @@ function isiPart(){
 }
 $('dur').onchange=isiPart;
 $('ide').onchange=()=>{$('judul').value=$('ide').value;if(!busy)draw(1,0)};
+document.querySelectorAll('.ulang').forEach(b=>b.onclick=()=>location.reload());
+try{$('wm').value=localStorage.getItem('wm')||''}catch{}
+$('wm').addEventListener('input',()=>{try{localStorage.setItem('wm',$('wm').value)}catch{}});
 const say=t=>{$('status').textContent=$('popt').textContent=t};
 let jeda=false,perekam=null,kunci;
 const tunggu=async()=>{while(jeda)await new Promise(r=>setTimeout(r,300))};
@@ -85,11 +90,12 @@ $('file').onchange=e=>{
 v.onseeked=()=>{if(!busy)draw(1,0)};
 document.querySelectorAll('input:not(#file),select').forEach(el=>el.addEventListener('input',()=>{if(file&&!busy)draw(1,0)}));
 
-const br=()=>Math.round(Math.min(12e6,Math.max(1e6,file.size*8/v.duration*1.3*($('fmt').value==='tegak'?2:1))));
+const br=()=>Math.round(Math.min(12e6,Math.max(1e6,file.size*8/v.duration*1.3*(+$('q').value===480?.6:1)*($('fmt').value==='tegak'?2:1))));
 const kecil=document.createElement('canvas');kecil.width=36;kecil.height=64;
 function size(){
   let w=v.videoWidth,h=v.videoHeight;
   if($('fmt').value==='tegak'){w=Math.max(1080,Math.min(w,h));h=Math.round(w*16/9)}
+  const q=+$('q').value,k=q?Math.min(1,q/Math.min(w,h)):1;w=Math.round(w*k);h=Math.round(h*k);
   w-=w%2;h-=h%2;
   if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
 }
@@ -115,7 +121,7 @@ function draw(part,prog,src=v,t=v.currentTime){
   x.font=s*2+'px system-ui';x.textAlign='right';x.fillStyle='#fff';x.fillText($('stiker').value,W-s,s*2.5);
   const sub=subs.find(a=>t>=a.a&&t<a.b);
   if(sub)teks(sub.t,H*.78,s*.9);
-  if($('wm').value){x.globalAlpha=.65;teks($('wm').value,H*.9,s*.8);x.globalAlpha=1}
+  if($('wm').value){x.globalAlpha=.4;teks($('wm').value,H*.5,s);x.globalAlpha=1}
   if($('label').checked&&part<+$('n').value&&prog>0&&(1-prog)*v.duration/+$('n').value<=3)teks('Lanjut di Part '+(part+1)+'…',H*.68,s);
   x.fillStyle=x.strokeStyle=$('warna').value;
   if($('bingkai').checked){x.lineWidth=s*.6;x.strokeRect(s*.3,s*.3,W-s*.6,H-s*.6)}
@@ -148,20 +154,21 @@ async function cepat(i,a,b){
   MB=MB||await import('https://cdn.jsdelivr.net/npm/mediabunny@1.46.0/+esm');
   const input=new MB.Input({formats:MB.ALL_FORMATS,source:new MB.BlobSource(file)});
   const output=new MB.Output({format:new MB.Mp4OutputFormat(),target:new MB.BufferTarget()});
-  const polos=$('fmt').value==='asli'&&!$('judul').value&&!$('stiker').value&&!$('wm').value&&!subs.length&&!['label','bar','bingkai','tutup'].some(k=>$(k).checked);
-  const opt={input,output,trim:{start:a,end:b}};
+  const polos=$('q').value==='0'&&$('fmt').value==='asli'&&!$('judul').value&&!$('stiker').value&&!$('wm').value&&!subs.length&&!['label','bar','bingkai','tutup'].some(k=>$(k).checked);
+  const opt={input,output,trim:{start:a,end:b},video:{codec:'avc'},audio:{codec:'aac'}};
   if(!polos){
     size();
     const f=document.createElement('canvas');f.width=v.videoWidth;f.height=v.videoHeight;
     const g=f.getContext('2d');
-    opt.video={bitrate:br(),processedWidth:cv.width,processedHeight:cv.height,
+    opt.video={codec:'avc',bitrate:br(),processedWidth:cv.width,processedHeight:cv.height,
       process:async s=>{await tunggu();g.drawImage(f,0,0);s.draw(g,0,0,f.width,f.height);draw(i,Math.max(0,Math.min(1,s.timestamp/(b-a))),f,a+s.timestamp);return cv}};
   }
   const c=await MB.Conversion.init(opt);
   if(!c.isValid||c.discardedTracks.length)throw new Error('format tidak didukung');
   c.onProgress=p=>say('Memproses part '+i+': '+Math.round(p*100)+'%');
   await c.execute();
-  return new Blob([output.target.buffer],{type:'video/mp4'});
+  const hasil=new Blob([output.target.buffer],{type:'video/mp4'});hasil.cepat=true;
+  return hasil;
 }
 
 const seek=t=>new Promise(r=>{v.addEventListener('seeked',r,{once:true});v.currentTime=t});
@@ -206,7 +213,7 @@ $('go').onclick=async()=>{
       catch(e){console.error(e);say('Mode cepat tidak bisa, memakai mode biasa untuk part '+i+'…');blob=await rekam(i,d*(i-1)/n,d*i/n,type)}
       const l=document.createElement('a');l.href=URL.createObjectURL(blob);urls.push(l.href);
       l.download='part-'+i+(blob.type.includes('mp4')?'.mp4':'.webm');
-      l.textContent='Unduh part '+i+' ('+(blob.size/1048576).toFixed(1)+' MB)';
+      l.textContent='Unduh part '+i+' ('+(blob.size/1048576).toFixed(1)+' MB, mode '+(blob.cepat?'cepat':'biasa')+', '+(blob.type.includes('mp4')?'MP4':'WebM')+')';
       $('hasil').append(l);
       l.click();
     }

@@ -10,25 +10,36 @@
 @media(prefers-color-scheme:dark){:root{--bg:#121a30;--card:#1b2542;--ink:#eef1f8;--line:#3a4770;color-scheme:dark}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-main{max-width:620px;margin:auto;padding:16px}
-h1{font-size:2rem;line-height:1.1;margin:8px 0 16px;border-bottom:4px dashed var(--cut);padding-bottom:12px}
+main{max-width:620px;margin:auto;padding:12px 16px 170px}
+h1{font-size:1.35rem;line-height:1.2;margin:4px 0 12px;border-bottom:4px dashed var(--cut);padding-bottom:8px}
 label{display:block;margin:10px 0;font-weight:600}
 input,select{width:100%;padding:9px;margin-top:4px;font:inherit;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
 input[type=checkbox]{width:auto;margin-right:8px}
 input[type=color]{height:44px;padding:3px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-canvas{display:block;max-width:100%;max-height:60vh;margin:12px auto;background:#000}
+canvas{display:none;max-width:100%;max-height:38vh;margin:12px auto;background:#000}
+canvas.ada{display:block}
+details{border-bottom:1px solid var(--line)}
+summary{padding:13px 0;font-weight:700;cursor:pointer}
+details[open]{padding-bottom:8px}
 button{width:100%;padding:14px;margin-top:8px;border:0;border-radius:6px;background:var(--cut);color:#fff;font:700 1rem system-ui;cursor:pointer}
 button:disabled{opacity:.45}
+#aksi{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:6px 16px calc(10px + env(safe-area-inset-bottom,0px))}
+#aksi div{display:flex;gap:8px;max-width:588px;margin:auto}
+#aksi .ulang{width:auto;background:transparent;color:var(--ink);border:1px solid var(--line)}
 #hasil a{display:block;padding:12px;margin-top:8px;background:var(--card);border-left:6px solid var(--cut);color:var(--ink)}
-#status{font-weight:600}
+#status{font-weight:600;font-size:.85rem;margin:0 auto;max-width:588px;max-height:4.5em;overflow:auto}
+#pop{z-index:2}
 </style>
 </head>
 <body>
 <main>
 <h1>Potong video jadi beberapa part</h1>
-<label style="padding:18px;text-align:center;border:3px dashed var(--cut);border-radius:8px;cursor:pointer">🎞️ Pilih video dari galeri<input type="file" id="file" accept="video/*" style="position:absolute;opacity:0;width:1px"></label>
+<label style="padding:14px;text-align:center;border:3px dashed var(--cut);border-radius:8px;cursor:pointer">🎞️ Pilih video dari galeri<input type="file" id="file" accept="video/*" style="position:absolute;opacity:0;width:1px"></label>
 <canvas id="cv" width="640" height="360"></canvas>
+<div id="hasil"></div>
+
+<details><summary>✂️ Pengaturan potong</summary>
 <div class="row">
 <label>Jumlah part<input type="number" id="n" value="10" min="1" max="500"></label>
 <label>Ukuran<select id="fmt"><option value="asli">Sama dengan asli</option><option value="tegak">9:16 (TikTok/Reels)</option></select></label>
@@ -36,15 +47,24 @@ button:disabled{opacity:.45}
 <p id="saran"></p>
 <label>Kecepatan<select id="q"><option value="720">Lebih cepat (720p)</option><option value="480">Paling cepat (480p)</option><option value="0">Kualitas asli (paling lambat)</option></select></label>
 <label>Durasi per part<select id="dur"><option value="">Saran otomatis</option><option value="10">10 detik</option><option value="15">15 detik</option><option value="20">20 detik</option><option value="25">25 detik</option></select></label>
-<label>Watermark kamu<input id="wm" placeholder="@namaakun"></label>
-<label>Gaya font<select id="font"><option>Luckiest Guy</option><option>Bangers</option><option>Anton</option><option>Poppins</option></select></label>
 <label>Potong bagian bawah<input type="range" id="potong" min="0" max="40" value="0"></label>
-<p><b>Akun media sosial</b> (isi yang kamu punya). Logo cukup dipilih sekali.</p>
+</details>
+
+<details><summary>👤 Watermark dan akun medsos</summary>
+<label>Watermark kamu<input id="wm" placeholder="@namaakun"></label>
+<p>Isi akun yang kamu punya. Logo cukup dipilih sekali.</p>
 <div id="akun2"></div>
+</details>
+
+<details><summary>🔤 Judul dan font</summary>
+<label>Gaya font<select id="font"><option>Luckiest Guy</option><option>Bangers</option><option>Anton</option><option>Poppins</option></select></label>
 <label>Judul di atas<input id="judul" placeholder="Boleh dikosongkan"></label>
 <label>Contoh judul<select id="ide"><option value="">Pilih contoh…</option><option>Tunggu sampai akhir!</option><option>Kok bisa jadi begini?</option><option>Jangan kedip di bagian ini</option><option>Apa yang terjadi selanjutnya?</option><option>Ternyata ini penyebabnya…</option></select></label>
 <label><input type="checkbox" id="tutup">Tutup judul asli di bagian atas</label>
 <label>Tinggi penutup<input type="range" id="tinggi" min="8" max="35" value="18"></label>
+</details>
+
+<details><summary>🎨 Hiasan dan terjemahan</summary>
 <div class="row">
 <label>Stiker (emoji)<input id="stiker" placeholder="🔥"></label>
 <label>Warna hiasan<input type="color" id="warna" value="#e50914"></label>
@@ -52,13 +72,14 @@ button:disabled{opacity:.45}
 <label><input type="checkbox" id="label" checked>Tulisan “Part 1, 2, 3…”</label>
 <label><input type="checkbox" id="bar">Garis progres</label>
 <label><input type="checkbox" id="bingkai">Bingkai</label>
-
 <label>Terjemahan otomatis: bahasa di video
 <select id="lang"><option value="">Tidak perlu</option><option value="english">Inggris</option><option value="japanese">Jepang</option><option value="korean">Korea</option><option value="chinese">Mandarin</option><option value="arabic">Arab</option><option value="hindi">Hindi</option><option value="thai">Thai</option><option value="spanish">Spanyol</option></select></label>
-<button id="go" disabled>Potong video</button>
+</details>
+
+<div id="aksi">
 <p id="status">Pilih video dulu. Saat diproses, biarkan halaman ini tetap terbuka di layar.</p>
-<button type="button" class="ulang">Hapus video dan mulai ulang</button>
-<div id="hasil"></div>
+<div><button id="go" disabled>Potong video</button><button type="button" class="ulang">Ulang</button></div>
+</div>
 <div id="pop" hidden style="position:fixed;left:12px;right:12px;bottom:12px;padding:12px;background:var(--card);border:2px solid var(--cut);border-radius:8px"><b id="popt"></b><button id="jeda">Jeda</button><button type="button" class="ulang">Batalkan (macet)</button></div>
 </main>
 <video id="v" playsinline preload="auto" style="display:none"></video>
@@ -112,6 +133,7 @@ document.addEventListener('visibilitychange',()=>{if(!busy)return;if(document.hi
 
 $('file').onchange=e=>{
   file=e.target.files[0];if(!file)return;
+  cv.classList.add('ada');
   subs=[];v.src=URL.createObjectURL(file);
   v.onloadeddata=()=>{v.currentTime=Math.min(1,v.duration/2);isiPart();potongOtomatis();$('go').disabled=false;say('Siap. Durasi '+Math.round(v.duration)+' detik, resolusi '+v.videoWidth+'×'+v.videoHeight+'.')};
   v.onerror=()=>say('Video ini tidak bisa dibuka browser. Coba file MP4.');

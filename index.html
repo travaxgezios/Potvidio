@@ -6,7 +6,7 @@
 <title>Potong Video per Part</title>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bangers&family=Luckiest+Guy&family=Poppins:wght@800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#eef1f8;--card:#fff;--ink:#17213d;--line:#c5cde0;--cut:#e5386d;color-scheme:light}
+:root{--bg:#eef1f8;--card:#fff;--ink:#17213d;--line:#c5cde0;--cut:#e50914;color-scheme:light}
 @media(prefers-color-scheme:dark){:root{--bg:#121a30;--card:#1b2542;--ink:#eef1f8;--line:#3a4770;color-scheme:dark}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
@@ -40,13 +40,14 @@ button:disabled{opacity:.45}
 <label>Gaya font<select id="font"><option>Luckiest Guy</option><option>Bangers</option><option>Anton</option><option>Poppins</option></select></label>
 <label>Potong bagian bawah<input type="range" id="potong" min="0" max="40" value="0"></label>
 <label>Nama akun media sosial (di bawah)<input id="akun" placeholder="TikTok: @namaakun"></label>
+<label>Logo media sosial (pilih gambar logo)<input type="file" id="logo" accept="image/*"></label>
 <label>Judul di atas<input id="judul" placeholder="Boleh dikosongkan"></label>
 <label>Contoh judul<select id="ide"><option value="">Pilih contoh…</option><option>Tunggu sampai akhir!</option><option>Kok bisa jadi begini?</option><option>Jangan kedip di bagian ini</option><option>Apa yang terjadi selanjutnya?</option><option>Ternyata ini penyebabnya…</option></select></label>
 <label><input type="checkbox" id="tutup">Tutup judul asli di bagian atas</label>
 <label>Tinggi penutup<input type="range" id="tinggi" min="8" max="35" value="18"></label>
 <div class="row">
 <label>Stiker (emoji)<input id="stiker" placeholder="🔥"></label>
-<label>Warna hiasan<input type="color" id="warna" value="#e5386d"></label>
+<label>Warna hiasan<input type="color" id="warna" value="#e50914"></label>
 </div>
 <label><input type="checkbox" id="label" checked>Tulisan “Part 1, 2, 3…”</label>
 <label><input type="checkbox" id="bar">Garis progres</label>
@@ -76,6 +77,15 @@ try{$('wm').value=localStorage.getItem('wm')||''}catch{}
 $('wm').addEventListener('input',()=>{try{localStorage.setItem('wm',$('wm').value)}catch{}});
 $('font').addEventListener('change',()=>document.fonts.load('40px "'+$('font').value+'"').then(()=>{if(!busy)draw(1,0)}));
 document.fonts.load('40px "Luckiest Guy"');
+let ikon=null;
+$('logo').onchange=e=>{const f=e.target.files[0];if(!f)return;const g=new Image();g.onload=()=>{ikon=g;if(!busy&&file)draw(1,0)};g.src=URL.createObjectURL(f)};
+function potongOtomatis(){
+  const c=document.createElement('canvas'),W=90,H=160;c.width=W;c.height=H;
+  const g=c.getContext('2d');g.drawImage(v,0,0,W,H);
+  const d=g.getImageData(0,0,W,H).data;let n=0;
+  for(let y=H-1;y>H/2;y--){let j=0;for(let i=0;i<W;i++){const k=(y*W+i)*4;j+=Math.max(d[k],d[k+1],d[k+2])}if(j/W>35)break;n++}
+  $('potong').value=Math.max(0,Math.min(40,Math.round(n/H*100)-6));
+}
 const say=t=>{$('status').textContent=$('popt').textContent=t};
 let jeda=false,perekam=null,kunci;
 const tunggu=async()=>{while(jeda)await new Promise(r=>setTimeout(r,300))};
@@ -90,11 +100,12 @@ document.addEventListener('visibilitychange',()=>{if(!busy)return;if(document.hi
 $('file').onchange=e=>{
   file=e.target.files[0];if(!file)return;
   subs=[];v.src=URL.createObjectURL(file);
-  v.onloadeddata=()=>{v.currentTime=Math.min(1,v.duration/2);isiPart();$('go').disabled=false;say('Siap. Durasi '+Math.round(v.duration)+' detik, resolusi '+v.videoWidth+'×'+v.videoHeight+'.')};
+  v.onloadeddata=()=>{v.currentTime=Math.min(1,v.duration/2);isiPart();potongOtomatis();$('go').disabled=false;say('Siap. Durasi '+Math.round(v.duration)+' detik, resolusi '+v.videoWidth+'×'+v.videoHeight+'.')};
   v.onerror=()=>say('Video ini tidak bisa dibuka browser. Coba file MP4.');
 };
 v.onseeked=()=>{if(!busy)draw(1,0)};
-document.querySelectorAll('input:not(#file),select').forEach(el=>el.addEventListener('input',()=>{if(file&&!busy)draw(1,0)}));
+
+document.querySelectorAll('input:not([type=file]),select').forEach(el=>el.addEventListener('input',()=>{if(file&&!busy)draw(1,0)}));
 
 const br=()=>Math.round(Math.min(12e6,Math.max(1e6,file.size*8/v.duration*1.3*(+$('q').value===480?.6:1)*($('fmt').value==='tegak'?2:1))));
 const kecil=document.createElement('canvas');kecil.width=36;kecil.height=64;
@@ -127,11 +138,16 @@ function draw(part,prog,src=v,t=v.currentTime){
   if($('judul').value)teks($('judul').value.toUpperCase(),s*2,s*1.15,'#ffe11a');
   if($('label').checked){
     const y=$('judul').value?s*4.8:s*2.2,t='PART '+part;x.font=s*1.3+'px "'+$('font').value+'", system-ui';
-    const l=x.measureText(t).width+s*1.4;x.fillStyle='#e5386d';x.beginPath();
+    const l=x.measureText(t).width+s*1.4;x.fillStyle='#e50914';x.beginPath();
     x.roundRect?x.roundRect((W-l)/2,y-s*1.35,l,s*1.85,s*.5):x.rect((W-l)/2,y-s*1.35,l,s*1.85);x.fill();
     teks(t,y,s*1.3);
   }
-  if($('akun').value){x.fillStyle='rgba(0,0,0,.65)';x.fillRect(0,H-s*1.8,W,s*1.8);teks($('akun').value,H-s*.55,s*.85,'#ffe11a')}
+  if($('akun').value){
+    const f=s*.6,t=$('akun').value,y=H-s*.6;x.font=f+'px "'+$('font').value+'", system-ui';
+    const g=ikon?f*1.4:0,l=Math.min(x.measureText(t).width,W*.85),kiri=(W-l-g)/2;
+    if(ikon)x.drawImage(ikon,kiri,y-f,f*1.1,f*1.1);
+    x.textAlign='left';x.fillStyle='#fff';x.fillText(t,kiri+g,y,l);
+  }
   x.font=s*2+'px system-ui';x.textAlign='right';x.fillStyle='#fff';x.fillText($('stiker').value,W-s,s*2.5);
   const sub=subs.find(a=>t>=a.a&&t<a.b);
   if(sub)teks(sub.t,H*.78,s*.9);
@@ -168,7 +184,7 @@ async function cepat(i,a,b){
   MB=MB||await import('https://cdn.jsdelivr.net/npm/mediabunny@1.46.0/+esm');
   const input=new MB.Input({formats:MB.ALL_FORMATS,source:new MB.BlobSource(file)});
   const output=new MB.Output({format:new MB.Mp4OutputFormat(),target:new MB.BufferTarget()});
-  const polos=$('q').value==='0'&&$('fmt').value==='asli'&&!$('judul').value&&!$('stiker').value&&!$('wm').value&&!$('akun').value&&$('potong').value==='0'&&!subs.length&&!['label','bar','bingkai','tutup'].some(k=>$(k).checked);
+  const polos=$('q').value==='0'&&$('fmt').value==='asli'&&!$('judul').value&&!$('stiker').value&&!$('wm').value&&!$('akun').value&&+$('potong').value===0&&!subs.length&&!['label','bar','bingkai','tutup'].some(k=>$(k).checked);
   const opt={input,output,trim:{start:a,end:b},video:{codec:'avc'},audio:{codec:'aac'}};
   if(!polos){
     size();

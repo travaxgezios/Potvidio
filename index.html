@@ -48,12 +48,22 @@ button:disabled{opacity:.45}
 <button id="go" disabled>Potong video</button>
 <p id="status">Pilih video dulu. Saat diproses, biarkan halaman ini tetap terbuka di layar.</p>
 <div id="hasil"></div>
+<div id="pop" hidden style="position:fixed;left:12px;right:12px;bottom:12px;padding:12px;background:var(--card);border:2px solid var(--cut);border-radius:8px"><b id="popt"></b><button id="jeda">Jeda</button></div>
 </main>
 <video id="v" playsinline preload="auto" style="display:none"></video>
 <script>
 const $=id=>document.getElementById(id),v=$('v'),cv=$('cv'),x=cv.getContext('2d');
 let file,subs=[],dest,ac,busy=false,urls=[];
-const say=t=>$('status').textContent=t;
+const say=t=>{$('status').textContent=$('popt').textContent=t};
+let jeda=false,perekam=null,kunci;
+const tunggu=async()=>{while(jeda)await new Promise(r=>setTimeout(r,300))};
+const jaga=()=>navigator.wakeLock?.request('screen').then(k=>kunci=k).catch(()=>{});
+function setJeda(j){
+  jeda=j;$('jeda').textContent=j?'Lanjutkan':'Jeda';
+  if(perekam&&perekam.state!=='inactive'){if(j){v.pause();perekam.pause()}else{perekam.resume();v.play()}}
+}
+$('jeda').onclick=()=>setJeda(!jeda);
+document.addEventListener('visibilitychange',()=>{if(!busy)return;if(document.hidden){if(perekam)setJeda(true)}else jaga()});
 
 $('file').onchange=e=>{
   file=e.target.files[0];if(!file)return;
@@ -133,7 +143,7 @@ async function cepat(i,a,b){
     const f=document.createElement('canvas');f.width=v.videoWidth;f.height=v.videoHeight;
     const g=f.getContext('2d');
     opt.video={bitrate:br(),processedWidth:cv.width,processedHeight:cv.height,
-      process:s=>{g.drawImage(f,0,0);s.draw(g,0,0,f.width,f.height);draw(i,Math.max(0,Math.min(1,s.timestamp/(b-a))),f,a+s.timestamp);return cv}};
+      process:async s=>{await tunggu();g.drawImage(f,0,0);s.draw(g,0,0,f.width,f.height);draw(i,Math.max(0,Math.min(1,s.timestamp/(b-a))),f,a+s.timestamp);return cv}};
   }
   const c=await MB.Conversion.init(opt);
   if(!c.isValid||c.discardedTracks.length)throw new Error('format tidak didukung');
@@ -150,12 +160,12 @@ function rekam(i,a,b,type){
     dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
     const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:br(),audioBitsPerSecond:128000});
     const data=[];rec.ondataavailable=e=>data.push(e.data);
-    rec.onstop=()=>ok(new Blob(data,{type}));
-    rec.start(1000);
+    rec.onstop=()=>(perekam=null,ok)(new Blob(data,{type}));
+    rec.start(1000);perekam=rec;
     try{await v.play()}catch(e){rec.stop();return no(e)}
     (function loop(){
       draw(i,Math.min(1,(v.currentTime-a)/(b-a)));
-      if(v.currentTime>=b||v.ended){v.pause();rec.stop()}else requestAnimationFrame(loop);
+      if(v.currentTime>=b||v.ended){perekam=null;v.pause();rec.stop()}else requestAnimationFrame(loop);
     })();
   });
 }
@@ -165,7 +175,7 @@ $('go').onclick=async()=>{
   if(!(n>=1&&n<=100))return say('Isi jumlah part antara 1 sampai 100.');
   if(!window.MediaRecorder||!cv.captureStream)return say('Browser ini belum mendukung. Pakai Chrome terbaru.');
   const type=['video/mp4;codecs=avc1.640033,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
-  busy=true;$('go').disabled=true;$('file').disabled=true;
+  busy=true;$('pop').hidden=false;setJeda(false);jaga();$('go').disabled=true;$('file').disabled=true;
   urls.forEach(URL.revokeObjectURL);urls=[];$('hasil').innerHTML='';
   try{
     if(!ac){ac=new AudioContext();dest=ac.createMediaStreamDestination();ac.createMediaElementSource(v).connect(dest)}
@@ -177,6 +187,7 @@ $('go').onclick=async()=>{
     }
     await ac.resume();
     for(let i=1;i<=n;i++){
+      await tunggu();
       say('Memproses part '+i+' dari '+n+'…');
       let blob;
       try{blob=await cepat(i,d*(i-1)/n,d*i/n)}
@@ -189,7 +200,7 @@ $('go').onclick=async()=>{
     }
     say('Selesai.'+note);
   }catch(e){console.error(e);say('Proses terhenti. Tekan “Potong video” lagi dan jangan pindah aplikasi.')}
-  busy=false;$('go').disabled=false;$('file').disabled=false;
+  busy=false;$('pop').hidden=true;kunci?.release();$('go').disabled=false;$('file').disabled=false;
 };
 </script>
 </body>

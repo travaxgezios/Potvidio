@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Potong Video per Part</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Bangers&family=Luckiest+Guy&family=Poppins:wght@800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#eef1f8;--card:#fff;--ink:#17213d;--line:#c5cde0;--cut:#e5386d;color-scheme:light}
 @media(prefers-color-scheme:dark){:root{--bg:#121a30;--card:#1b2542;--ink:#eef1f8;--line:#3a4770;color-scheme:dark}}
@@ -36,6 +37,9 @@ button:disabled{opacity:.45}
 <label>Kecepatan<select id="q"><option value="720">Lebih cepat (720p)</option><option value="480">Paling cepat (480p)</option><option value="0">Kualitas asli (paling lambat)</option></select></label>
 <label>Durasi per part<select id="dur"><option value="">Saran otomatis</option><option value="10">10 detik</option><option value="15">15 detik</option><option value="20">20 detik</option><option value="25">25 detik</option></select></label>
 <label>Watermark kamu<input id="wm" placeholder="@namaakun"></label>
+<label>Gaya font<select id="font"><option>Luckiest Guy</option><option>Bangers</option><option>Anton</option><option>Poppins</option></select></label>
+<label>Potong bagian bawah<input type="range" id="potong" min="0" max="40" value="0"></label>
+<label>Nama akun media sosial (di bawah)<input id="akun" placeholder="TikTok: @namaakun"></label>
 <label>Judul di atas<input id="judul" placeholder="Boleh dikosongkan"></label>
 <label>Contoh judul<select id="ide"><option value="">Pilih contoh…</option><option>Tunggu sampai akhir!</option><option>Kok bisa jadi begini?</option><option>Jangan kedip di bagian ini</option><option>Apa yang terjadi selanjutnya?</option><option>Ternyata ini penyebabnya…</option></select></label>
 <label><input type="checkbox" id="tutup">Tutup judul asli di bagian atas</label>
@@ -70,6 +74,8 @@ $('ide').onchange=()=>{$('judul').value=$('ide').value;if(!busy)draw(1,0)};
 document.querySelectorAll('.ulang').forEach(b=>b.onclick=()=>location.reload());
 try{$('wm').value=localStorage.getItem('wm')||''}catch{}
 $('wm').addEventListener('input',()=>{try{localStorage.setItem('wm',$('wm').value)}catch{}});
+$('font').addEventListener('change',()=>document.fonts.load('40px "'+$('font').value+'"').then(()=>{if(!busy)draw(1,0)}));
+document.fonts.load('40px "Luckiest Guy"');
 const say=t=>{$('status').textContent=$('popt').textContent=t};
 let jeda=false,perekam=null,kunci;
 const tunggu=async()=>{while(jeda)await new Promise(r=>setTimeout(r,300))};
@@ -96,15 +102,16 @@ function size(){
   let w=v.videoWidth,h=v.videoHeight;
   if($('fmt').value==='tegak'){w=Math.max(1080,Math.min(w,h));h=Math.round(w*16/9)}
   const q=+$('q').value,k=q?Math.min(1,q/Math.min(w,h)):1;w=Math.round(w*k);h=Math.round(h*k);
+  if($('fmt').value==='asli')h=Math.round(h*(1-$('potong').value/100));
   w-=w%2;h-=h%2;
   if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
 }
-function teks(t,y,s){
-  const W=cv.width;x.font='800 '+s+'px system-ui';x.textAlign='center';x.lineJoin='round';
+function teks(t,y,s,isi='#fff'){
+  const W=cv.width;x.font=s+'px "'+$('font').value+'", system-ui';x.textAlign='center';x.lineJoin='round';
   const lines=[];let l='';
   for(const k of t.split(' ')){const c=l?l+' '+k:k;if(x.measureText(c).width>W*.9&&l){lines.push(l);l=k}else l=c}
   lines.push(l);
-  lines.forEach((s2,i)=>{const yy=y+i*s*1.2;x.lineWidth=s/5;x.strokeStyle='#000';x.strokeText(s2,W/2,yy,W*.95);x.fillStyle='#fff';x.fillText(s2,W/2,yy,W*.95)});
+  lines.forEach((s2,i)=>{const yy=y+i*s*1.2;x.lineWidth=s/5;x.strokeStyle='#000';x.strokeText(s2,W/2,yy,W*.95);x.fillStyle=isi;x.fillText(s2,W/2,yy,W*.95)});
 }
 function draw(part,prog,src=v,t=v.currentTime){
   if(!v.videoWidth)return;size();
@@ -114,10 +121,17 @@ function draw(part,prog,src=v,t=v.currentTime){
     const b=Math.max(36/vw,64/vh),k=kecil.getContext('2d');
     k.drawImage(src,(36-vw*b)/2,(64-vh*b)/2,vw*b,vh*b);x.drawImage(kecil,0,0,W,H);x.fillStyle='rgba(0,0,0,.4)';x.fillRect(0,0,W,H);
   }
-  const r=Math.min(W/vw,H/vh);x.drawImage(src,(W-vw*r)/2,(H-vh*r)/2,vw*r,vh*r);
+  if($('fmt').value==='asli')x.drawImage(src,0,0,W,W*vh/vw);
+  else{const r=Math.min(W/vw,H/vh);x.drawImage(src,(W-vw*r)/2,(H-vh*r)/2,vw*r,vh*r)}
   if($('tutup').checked){x.fillStyle='#000';x.fillRect(0,0,W,H*$('tinggi').value/100)}
-  if($('judul').value)teks($('judul').value,s*2,s);
-  if($('label').checked)teks('Part '+part,$('judul').value?s*4.6:s*2,s*1.2);
+  if($('judul').value)teks($('judul').value.toUpperCase(),s*2,s*1.15,'#ffe11a');
+  if($('label').checked){
+    const y=$('judul').value?s*4.8:s*2.2,t='PART '+part;x.font=s*1.3+'px "'+$('font').value+'", system-ui';
+    const l=x.measureText(t).width+s*1.4;x.fillStyle='#e5386d';x.beginPath();
+    x.roundRect?x.roundRect((W-l)/2,y-s*1.35,l,s*1.85,s*.5):x.rect((W-l)/2,y-s*1.35,l,s*1.85);x.fill();
+    teks(t,y,s*1.3);
+  }
+  if($('akun').value){x.fillStyle='rgba(0,0,0,.65)';x.fillRect(0,H-s*1.8,W,s*1.8);teks($('akun').value,H-s*.55,s*.85,'#ffe11a')}
   x.font=s*2+'px system-ui';x.textAlign='right';x.fillStyle='#fff';x.fillText($('stiker').value,W-s,s*2.5);
   const sub=subs.find(a=>t>=a.a&&t<a.b);
   if(sub)teks(sub.t,H*.78,s*.9);
@@ -154,7 +168,7 @@ async function cepat(i,a,b){
   MB=MB||await import('https://cdn.jsdelivr.net/npm/mediabunny@1.46.0/+esm');
   const input=new MB.Input({formats:MB.ALL_FORMATS,source:new MB.BlobSource(file)});
   const output=new MB.Output({format:new MB.Mp4OutputFormat(),target:new MB.BufferTarget()});
-  const polos=$('q').value==='0'&&$('fmt').value==='asli'&&!$('judul').value&&!$('stiker').value&&!$('wm').value&&!subs.length&&!['label','bar','bingkai','tutup'].some(k=>$(k).checked);
+  const polos=$('q').value==='0'&&$('fmt').value==='asli'&&!$('judul').value&&!$('stiker').value&&!$('wm').value&&!$('akun').value&&$('potong').value==='0'&&!subs.length&&!['label','bar','bingkai','tutup'].some(k=>$(k).checked);
   const opt={input,output,trim:{start:a,end:b},video:{codec:'avc'},audio:{codec:'aac'}};
   if(!polos){
     size();
@@ -194,6 +208,7 @@ $('go').onclick=async()=>{
   if(!(n>=1&&n<=500))return say('Isi jumlah part antara 1 sampai 500.');
   if(!window.MediaRecorder||!cv.captureStream)return say('Browser ini belum mendukung. Pakai Chrome terbaru.');
   const type=['video/mp4;codecs=avc1.640033,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  await document.fonts.load('40px "'+$('font').value+'"').catch(()=>{});
   busy=true;$('pop').hidden=false;setJeda(false);jaga();$('go').disabled=true;$('file').disabled=true;
   urls.forEach(URL.revokeObjectURL);urls=[];$('hasil').innerHTML='';
   try{
